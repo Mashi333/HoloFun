@@ -199,9 +199,11 @@ train_dataset = BSDS500Dataset(split="train", augment=True)
 val_dataset = BSDS500Dataset(split="val", augment=False)
 test_dataset = BSDS500Dataset(split="test", augment=False)
 
-train_loader = DataLoader(train_dataset, batch_size=8, shuffle=True, num_workers=2, drop_last=True)
-val_loader = DataLoader(val_dataset, batch_size=4, shuffle=False, num_workers=2)
-test_loader = DataLoader(test_dataset, batch_size=4, shuffle=False, num_workers=2)
+
+num_workers = 0 if os.name == "nt" else 2
+train_loader = DataLoader(train_dataset, batch_size=8, shuffle=True, num_workers=num_workers, drop_last=True)
+val_loader = DataLoader(val_dataset, batch_size=4, shuffle=False, num_workers=num_workers)
+test_loader = DataLoader(test_dataset, batch_size=4, shuffle=False, num_workers=num_workers)
 
 print(f"Train batches: {len(train_loader)}, Val batches: {len(val_loader)}, Test batches: {len(test_loader)}")
 
@@ -333,7 +335,7 @@ dummy_output = model(dummy_input)
 print(f"Input shape:  {dummy_input.shape}")
 print(f"Output shape: {dummy_output.shape}")
 assert dummy_output.shape == (1, 1, 256, 256), "Output shape mismatch!"
-print("✓ Architecture verified!")
+print("Architecture verified!")
 
 # %% [markdown]
 # ## 5. Loss Function — Weighted Binary Cross-Entropy
@@ -389,7 +391,7 @@ model = UNetTraining().to(device)
 
 # Optimizer and scheduler
 optimizer = optim.Adam(model.parameters(), lr=1e-4, weight_decay=1e-5)
-scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', patience=5, factor=0.5, verbose=True)
+scheduler = optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='min', patience=5, factor=0.5)
 
 # Training configuration
 NUM_EPOCHS = 50

@@ -49,11 +49,14 @@ print(f"Using device: {device}")
 # ## 2. Dataset Setup (BIPED)
 
 # %%
-DATASET_DIR = Path("./data")
-BIPED_DIR = DATASET_DIR / "BIPED" / "edges"
+PROJECT_DIR = Path(__file__).resolve().parents[1]
+DATASET_DIR = PROJECT_DIR / "data"
+BIPED_DIR = Path(os.environ.get("BIPED_DIR", DATASET_DIR / "BIPED" / "edges"))
 
 if not BIPED_DIR.exists():
     print("WARNING: BIPED dataset not found at expected location.")
+    print(f"Expected path: {BIPED_DIR}")
+    print("Set env var BIPED_DIR to your dataset root if it differs.")
 else:
     print(f"BIPED dataset found at {BIPED_DIR}")
 
@@ -73,13 +76,26 @@ class BIPEDDataset(Dataset):
             img_dir = BIPED_DIR / "imgs" / dir_split / "rgbr"
             gt_dir = BIPED_DIR / "edge_maps" / dir_split / "rgbr"
         
-        self.image_paths = sorted(img_dir.glob("*.jpg"))
-        self.gt_paths = sorted(gt_dir.glob("*.png"))
-        
-        # Assert matching
-        if len(self.image_paths) != len(self.gt_paths):
-            print(f"Warning: mismatch between images ({len(self.image_paths)}) and edges ({len(self.gt_paths)}) for {split}")
-            
+        image_paths = sorted(img_dir.glob("*.jpg"))
+        gt_paths = sorted(gt_dir.glob("*.png"))
+
+        image_by_stem = {p.stem: p for p in image_paths}
+        gt_by_stem = {p.stem: p for p in gt_paths}
+        common_stems = sorted(set(image_by_stem).intersection(gt_by_stem))
+
+        if len(image_paths) != len(gt_paths):
+            print(
+                "Warning: mismatch between images ({}) and edges ({}) for {}. Using {} matched pairs.".format(
+                    len(image_paths),
+                    len(gt_paths),
+                    split,
+                    len(common_stems),
+                )
+            )
+
+        self.image_paths = [image_by_stem[s] for s in common_stems]
+        self.gt_paths = [gt_by_stem[s] for s in common_stems]
+
         print(f"[{split}] Loaded {len(self.image_paths)} image-GT pairs")
 
     def __len__(self):
@@ -126,9 +142,23 @@ class BIPEDDataset(Dataset):
         
         return image, edge
 
-train_loader = DataLoader(BIPEDDataset("train", augment=True), batch_size=4, shuffle=True, drop_last=True)
-val_loader = DataLoader(BIPEDDataset("val", augment=False), batch_size=2, shuffle=False)
-test_loader = DataLoader(BIPEDDataset("test", augment=False), batch_size=2, shuffle=False)
+def _ensure_non_empty(dataset: Dataset, split: str) -> Dataset:
+    if len(dataset) == 0:
+        raise FileNotFoundError(
+            "No images found for split '{split}'. Check BIPED_DIR and folder structure under: {root}".format(
+                split=split,
+                root=BIPED_DIR,
+            )
+        )
+    return dataset
+
+train_dataset = _ensure_non_empty(BIPEDDataset("train", augment=True), "train")
+val_dataset = _ensure_non_empty(BIPEDDataset("val", augment=False), "val")
+test_dataset = _ensure_non_empty(BIPEDDataset("test", augment=False), "test")
+
+train_loader = DataLoader(train_dataset, batch_size=4, shuffle=True, drop_last=True)
+val_loader = DataLoader(val_dataset, batch_size=2, shuffle=False)
+test_loader = DataLoader(test_dataset, batch_size=2, shuffle=False)
 
 # %% [markdown]
 # ## 3. DexiNed Model Architecture
